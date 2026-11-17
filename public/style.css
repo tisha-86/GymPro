@@ -1,97 +1,71 @@
-/* ===== 9. FORMS & AUTH PAGES ===== */
-.auth-box {
-  max-width: 480px;
-  margin: 20px auto;
+/* ===== 10. FIND GYMS FILTER BAR & COMPARE TABLE ===== */
+.filter-panel {
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: 16px;
-  padding: 32px;
-  box-shadow: var(--shadow);
+  border-radius: var(--radius);
+  padding: 18px;
+  margin-bottom: 24px;
 }
 
-.form-group {
-  margin-bottom: 16px;
-}
-
-.form-group label {
-  display: block;
-  font-weight: 600;
-  font-size: 0.9rem;
-  margin-bottom: 6px;
-  color: var(--text);
-}
-
-.form-control {
-  width: 100%;
-  padding: 10px 12px;
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  font-size: 0.95rem;
-  background: var(--bg);
-  color: var(--text);
-}
-
-.form-control:focus {
-  outline: none;
-  border-color: var(--primary);
-  background: var(--surface);
-}
-
-.alert {
-  padding: 12px 14px;
-  border-radius: 8px;
-  margin-bottom: 16px;
-  font-size: 0.9rem;
-  font-weight: 500;
-}
-
-.alert-error {
-  background: #FEE2E2;
-  color: #991B1B;
-  border: 1px solid #FCA5A5;
-}
-
-.alert-success {
-  background: var(--primary-soft);
-  color: var(--primary-dark);
-  border: 1px solid var(--primary);
-}
-
-.role-tabs {
+.filter-grid {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 8px;
-  margin-bottom: 18px;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 12px;
+  align-items: end;
 }
 
-.role-option {
+.compare-table-wrap {
+  overflow-x: auto;
+  background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: 8px;
-  padding: 10px 6px;
-  text-align: center;
-  cursor: pointer;
-  font-weight: 600;
-  font-size: 0.88rem;
+  border-radius: var(--radius);
+}
+
+.compare-table {
+  width: 100%;
+  border-collapse: collapse;
+  min-width: 640px;
+}
+
+.compare-table th,
+.compare-table td {
+  padding: 14px 16px;
+  border-bottom: 1px solid var(--border);
+  border-right: 1px solid var(--border);
+  text-align: left;
+  vertical-align: top;
+}
+
+.compare-table th {
   background: var(--bg);
+  width: 180px;
+  font-weight: 700;
+  color: var(--text);
 }
 
-.role-option input {
+/* Best value cell highlight (Confirmed feature) */
+.best-cell {
+  background: var(--primary-soft) !important;
+  color: var(--primary-dark);
+  font-weight: 700;
+}
+
+.compare-float-bar {
+  position: fixed;
+  bottom: 24px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: var(--text);
+  color: #ffffff;
+  padding: 12px 22px;
+  border-radius: 999px;
   display: none;
+  align-items: center;
+  gap: 16px;
+  box-shadow: 0 8px 24px rgba(0,0,0,0.25);
+  z-index: 95;
 }
 
-.role-option:has(input:checked) {
-  background: var(--primary-soft);
-  border-color: var(--primary);
-  color: var(--primary);
-}
-
-.owner-fields {
-  display: none;
-  border-top: 1px dashed var(--border);
-  margin-top: 16px;
-  padding-top: 16px;
-}
-
-.owner-fields.show {
-  display: block;
+.compare-float-bar.show {
+  display: flex;
 }

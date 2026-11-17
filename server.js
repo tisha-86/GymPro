@@ -9,6 +9,7 @@ const { requireRole, escapeHtml } = require('./lib/helpers');
 
 const homeRoutes = require('./routes/home');
 const authRoutes = require('./routes/auth');
+const gymRoutes = require('./routes/gyms');
 
 const app = express();
 const PORT = process.env.PORT || 3000;
@@ -17,19 +18,32 @@ app.use(express.urlencoded({ extended: true }));
 app.use(express.json());
 app.use(express.static(path.join(__dirname, 'public')));
 
-// Session middleware
 app.use(session({
   secret: process.env.SESSION_SECRET || 'gympro_secret_fallback',
   resave: false,
   saveUninitialized: false,
-  cookie: { httpOnly: true, maxAge: 1000 * 60 * 60 * 24 } // 1 day
+  cookie: { httpOnly: true, maxAge: 1000 * 60 * 60 * 24 }
 }));
 
-// Public & Auth Routes
+// Routes
 app.use('/', homeRoutes);
 app.use('/', authRoutes);
+app.use('/', gymRoutes);
 
-// Temporary placeholders for role dashboards (amra porer step-gulote egulo full banabo)
+// Save / Unsave Gym (Customer only)
+app.post('/save/:gymId', requireRole('customer'), (req, res) => {
+  const gymId = Number(req.params.gymId);
+  const userId = req.session.user.id;
+  const exists = db.prepare('SELECT 1 FROM saved_gyms WHERE user_id = ? AND gym_id = ?').get(userId, gymId);
+  if (exists) {
+    db.prepare('DELETE FROM saved_gyms WHERE user_id = ? AND gym_id = ?').run(userId, gymId);
+  } else {
+    db.prepare('INSERT OR IGNORE INTO saved_gyms (user_id, gym_id) VALUES (?, ?)').run(userId, gymId);
+  }
+  res.redirect(req.get('Referer') || '/gyms');
+});
+
+// Temporary placeholders for role dashboards
 app.get('/account', requireRole('customer'), (req, res) => {
   res.send(renderLayout({
     title: 'My Account',
