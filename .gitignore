@@ -1,0 +1,4 @@
+node_modules/
+.env
+gympro.db-wal
+gympro.db-shm

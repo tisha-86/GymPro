@@ -13,6 +13,3 @@ GymPro is a full-stack multi-gym marketplace and management platform built with 
 1. Install dependencies:
    ```bash
    npm install
-   3. Initialize & seed the SQLite database:
-   ```bash
-   node db.js
