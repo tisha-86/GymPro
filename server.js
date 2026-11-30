@@ -12,6 +12,7 @@ const authRoutes = require('./routes/auth');
 const gymRoutes = require('./routes/gyms');
 const matchRoutes = require('./routes/match');
 const ownerRoutes = require('./routes/owner');
+const customerRoutes = require('./routes/customer');
 
 const app = express();
 const PORT = process.env.PORT || 3000;
@@ -33,6 +34,7 @@ app.use('/', authRoutes);
 app.use('/', gymRoutes);
 app.use('/', matchRoutes);
 app.use('/', ownerRoutes);
+app.use('/', customerRoutes);
 
 // Save / Unsave Gym (Customer only)
 app.post('/save/:gymId', requireRole('customer'), (req, res) => {
@@ -47,15 +49,7 @@ app.post('/save/:gymId', requireRole('customer'), (req, res) => {
   res.redirect(req.get('Referer') || '/gyms');
 });
 
-// Temporary placeholders (Step 10 & 11-e replace korbo)
-app.get('/account', requireRole('customer'), (req, res) => {
-  res.send(renderLayout({
-    title: 'My Account',
-    user: req.session.user,
-    content: `<h2>Welcome, ${escapeHtml(req.session.user.name)}! (Customer Area)</h2><p>Memberships, receipts & saved gyms will appear here.</p>`
-  }));
-});
-
+// Temporary placeholder for Admin (Step 10-er routes/admin.js add korle eta muche dibe)
 app.get('/admin', requireRole('admin'), (req, res) => {
   res.send(renderLayout({
     title: 'Admin Panel',
