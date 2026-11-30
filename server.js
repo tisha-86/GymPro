@@ -4,15 +4,16 @@ const express = require('express');
 const session = require('express-session');
 const path = require('path');
 const db = require('./db');
-const { renderLayout } = require('./lib/layout');
-const { requireRole, escapeHtml } = require('./lib/helpers');
+const { requireRole } = require('./lib/helpers');
 
 const homeRoutes = require('./routes/home');
 const authRoutes = require('./routes/auth');
 const gymRoutes = require('./routes/gyms');
 const matchRoutes = require('./routes/match');
 const ownerRoutes = require('./routes/owner');
+const adminRoutes = require('./routes/admin');
 const customerRoutes = require('./routes/customer');
+const chatRoutes = require('./routes/chat');
 
 const app = express();
 const PORT = process.env.PORT || 3000;
@@ -28,13 +29,15 @@ app.use(session({
   cookie: { httpOnly: true, maxAge: 1000 * 60 * 60 * 24 }
 }));
 
-// Routes
+// All Application Routes
 app.use('/', homeRoutes);
 app.use('/', authRoutes);
 app.use('/', gymRoutes);
 app.use('/', matchRoutes);
 app.use('/', ownerRoutes);
+app.use('/', adminRoutes);
 app.use('/', customerRoutes);
+app.use('/', chatRoutes);
 
 // Save / Unsave Gym (Customer only)
 app.post('/save/:gymId', requireRole('customer'), (req, res) => {
@@ -47,16 +50,6 @@ app.post('/save/:gymId', requireRole('customer'), (req, res) => {
     db.prepare('INSERT OR IGNORE INTO saved_gyms (user_id, gym_id) VALUES (?, ?)').run(userId, gymId);
   }
   res.redirect(req.get('Referer') || '/gyms');
-});
-
-// Temporary placeholder for Admin (Step 10-er routes/admin.js add korle eta muche dibe)
-app.get('/admin', requireRole('admin'), (req, res) => {
-  res.send(renderLayout({
-    title: 'Admin Panel',
-    user: req.session.user,
-    showAiButton: false,
-    content: `<h2>Admin Panel — ${escapeHtml(req.session.user.name)}</h2><p>Gym approvals, users & platform settings will appear here.</p>`
-  }));
 });
 
 app.listen(PORT, () => {
