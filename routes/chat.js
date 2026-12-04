@@ -160,7 +160,7 @@ router.post('/chat', async (req, res) => {
     return res.status(429).json({ reply: 'Too many messages. Please wait a minute before asking again.' });
   }
 
-  const question = String(req.body.question || '').trim().slice(0, 500);
+  const question = String(req.body.question || req.body.message || '').trim().slice(0, 500);
   const gymId = req.body.gym_id ? Number(req.body.gym_id) : null;
 
   if (!question) {
@@ -233,10 +233,14 @@ router.post('/chat', async (req, res) => {
     reply = generateLocalGroundedReply(question, singleData, platformData);
   }
 
-  db.prepare(`
-    INSERT INTO chat_logs (user_id, gym_id, question, answer)
-    VALUES (?, ?, ?, ?)
-  `).run(user ? user.id : null, gymId || null, question, reply);
+  try {
+    db.prepare(`
+      INSERT INTO chat_logs (user_id, gym_id, question, answer)
+      VALUES (?, ?, ?, ?)
+    `).run(user ? user.id : null, gymId || null, question, reply);
+  } catch (logErr) {
+    console.error('Chat log skipped:', logErr.message);
+  }
 
   res.json({ reply });
 });
