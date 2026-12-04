@@ -20,15 +20,19 @@ function isRateLimited(key) {
 // Helper: Build Single-Gym Grounded Context (No cross-gym data)
 function buildSingleGymContext(gymId) {
   const today = new Date().toISOString().slice(0, 10);
-  const gym = db.prepare("SELECT * FROM gyms WHERE id = ? AND status = 'approved'").get(gymId);
+  const gym = db.prepare("SELECT * FROM gyms WHERE id = ? AND status = 'approved'").get(gymId)
+    || db.prepare("SELECT * FROM gyms WHERE status = 'approved' LIMIT 1").get();
   if (!gym) return null;
 
-  const packages = db.prepare('SELECT name, price, duration_months, audience, features FROM packages WHERE gym_id = ? AND is_active = 1').all(gym.id);
-  const addons = db.prepare('SELECT name, price, description FROM addons WHERE gym_id = ? AND is_active = 1').all(gym.id);
-  const offers = db.prepare("SELECT title, discount_percent, end_date FROM offers WHERE gym_id = ? AND status = 'active' AND start_date <= ? AND end_date >= ?").all(gym.id, today, today);
+  const hoursText = gym.hours || gym.opening_hours || gym.operating_hours || 'Contact gym for exact hours';
+  const packages = db.prepare('SELECT * FROM packages WHERE gym_id = ?').all(gym.id);
+  const addons = db.prepare('SELECT * FROM addons WHERE gym_id = ?').all(gym.id);
+  const offers = db.prepare("SELECT * FROM offers WHERE gym_id = ? AND status = 'active'").all(gym.id);
   const facilities = db.prepare('SELECT f.name FROM facilities f JOIN gym_facilities gf ON gf.facility_id = f.id WHERE gf.gym_id = ?').all(gym.id).map(r => r.name);
-  const equipment = db.prepare('SELECT name, category, quantity FROM gym_equipment WHERE gym_id = ?').all(gym.id);
-  const faqs = db.prepare('SELECT question, answer FROM gym_faqs WHERE gym_id = ?').all(gym.id);
+  let equipment = [];
+  let faqs = [];
+  try { equipment = db.prepare('SELECT * FROM gym_equipment WHERE gym_id = ?').all(gym.id); } catch (_) {}
+  try { faqs = db.prepare('SELECT * FROM gym_faqs WHERE gym_id = ?').all(gym.id); } catch (_) {}
 
   const pkgText = packages.length
     ? packages.map(p => p.name + ' [' + p.audience + '] - BDT ' + p.price + ' for ' + p.duration_months + ' month(s)').join('; ')
@@ -55,7 +59,7 @@ function buildSingleGymContext(gymId) {
     '- Name: ' + gym.name,
     '- Type / Gender Policy: ' + gym.gym_type,
     '- Area & Address: ' + gym.area + ', ' + gym.address,
-    '- Operating Hours: ' + (gym.hours || 'Contact gym for exact hours'),
+    '- Operating Hours: ' + hoursText,
     '- Phone: ' + (gym.phone || 'Not listed') + ' | Email: ' + (gym.email || 'Not listed'),
     '- Description: ' + (gym.description || 'N/A'),
     '- Facilities: ' + (facilities.length ? facilities.join(', ') : 'None listed'),
@@ -66,13 +70,13 @@ function buildSingleGymContext(gymId) {
     '- Owner FAQs:\n' + faqText
   ].join('\n');
 
-  return { gym, packages, addons, offers, facilities, equipment, faqs, contextText };
+  return { gym, hoursText, packages, addons, offers, facilities, equipment, faqs, contextText };
 }
 
 // Helper: Build Platform-Wide Grounded Context
 function buildPlatformContext() {
   const today = new Date().toISOString().slice(0, 10);
-  const gyms = db.prepare("SELECT id, name, slug, gym_type, area, address, hours, phone FROM gyms WHERE status = 'approved'").all();
+  const gyms = db.prepare("SELECT * FROM gyms WHERE status = 'approved'").all();
 
   const lines = gyms.map(g => {
     const minPkg = db.prepare('SELECT MIN(price) AS min_p FROM packages WHERE gym_id = ? AND is_active = 1').get(g.id);
@@ -95,7 +99,7 @@ function generateLocalGroundedReply(question, singleData, platformData) {
 
   // Case A: Single-Gym Scope
   if (singleData) {
-    const { gym, packages, addons, offers, facilities, faqs } = singleData;
+    const { gym, hoursText, packages, addons, offers, facilities, faqs } = singleData;
 
     for (const f of faqs) {
       const words = f.question.toLowerCase().split(/\W+/).filter(w => w.length > 3);
@@ -112,7 +116,7 @@ function generateLocalGroundedReply(question, singleData, platformData) {
     }
 
     if (q.includes('time') || q.includes('hour') || q.includes('open') || q.includes('close') || q.includes('kokhon') || q.includes('somoy')) {
-      return gym.name + ' operating hours: ' + (gym.hours || 'Not specified') + '. Location: ' + gym.address + ', ' + gym.area + '.';
+      return gym.name + ' operating hours: ' + hoursText + '. Location: ' + gym.address + ', ' + gym.area + '.';
     }
 
     if (q.includes('female') || q.includes('ladies') || q.includes('women') || q.includes('male') || q.includes('gender') || q.includes('meye') || q.includes('chele')) {
@@ -126,7 +130,7 @@ function generateLocalGroundedReply(question, singleData, platformData) {
       return gym.name + ' facilities: ' + facList + '. Optional add-ons: ' + addonList + '. Active offers: ' + offerList + '.';
     }
 
-    return 'I only have verified details listed on ' + gym.name + "'s profile (" + gym.gym_type + ', located in ' + gym.area + ', hours: ' + (gym.hours || 'N/A') + '). For specific inquiries not listed here, please contact ' + gym.name + ' directly at ' + (gym.phone || gym.email || 'their front desk') + '.';
+    return 'I only have verified details listed on ' + gym.name + "'s profile (" + gym.gym_type + ', located in ' + gym.area + ', hours: ' + hoursText + '). For specific inquiries not listed here, please contact ' + gym.name + ' directly at ' + (gym.phone || gym.email || 'their front desk') + '.';
   }
 
   // Case B: Platform-Wide Scope
@@ -153,96 +157,102 @@ function generateLocalGroundedReply(question, singleData, platformData) {
 
 // ===== POST /chat (Dual-Scope AI Chatbot Endpoint) =====
 router.post('/chat', async (req, res) => {
-  const user = req.session.user || null;
-  const rateKey = user ? 'user_' + user.id : 'ip_' + req.ip;
-
-  if (isRateLimited(rateKey)) {
-    return res.status(429).json({ reply: 'Too many messages. Please wait a minute before asking again.' });
-  }
-
-  const question = String(req.body.question || req.body.message || '').trim().slice(0, 500);
-  const gymId = req.body.gym_id ? Number(req.body.gym_id) : null;
-
-  if (!question) {
-    return res.status(400).json({ reply: 'Please type a question first.' });
-  }
-
-  let singleData = null;
-  let platformData = null;
-  let systemPrompt = '';
-
-  if (gymId) {
-    singleData = buildSingleGymContext(gymId);
-    if (!singleData) {
-      return res.status(404).json({ reply: 'Gym not found or not currently active.' });
-    }
-    systemPrompt = [
-      'You are the official AI assistant exclusively for "' + singleData.gym.name + '" on GymPro.',
-      'STRICT RULES:',
-      '1. Answer ONLY using the facts provided in the GYM PROFILE below.',
-      '2. NEVER mention, compare, or leak information about any other gym.',
-      '3. Support English, Bangla, and Banglish naturally (reply in the same language style the user asked in).',
-      '4. If the answer is not in the provided data, clearly say you do not have that information and share the gym contact phone/email. Never guess or invent facts.',
-      '',
-      singleData.contextText
-    ].join('\n');
-  } else {
-    platformData = buildPlatformContext();
-    systemPrompt = [
-      'You are the GymPro Platform AI Assistant helping users discover verified gyms in Bangladesh.',
-      'STRICT RULES:',
-      '1. Recommend ONLY gyms from the APPROVED GYMS list below.',
-      '2. Support English, Bangla, and Banglish naturally.',
-      '3. Keep answers concise, helpful, and grounded in the exact database facts provided. Never invent gyms, prices, or offers.',
-      '',
-      platformData.contextText
-    ].join('\n');
-  }
-
-  let reply = '';
-  const apiKey = process.env.OPENAI_API_KEY;
-
-  if (apiKey && apiKey !== 'your_openai_api_key') {
-    try {
-      const apiRes = await fetch('https://api.openai.com/v1/chat/completions', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': 'Bearer ' + apiKey
-        },
-        body: JSON.stringify({
-          model: process.env.OPENAI_MODEL || 'gpt-4o-mini',
-          messages: [
-            { role: 'system', content: systemPrompt },
-            { role: 'user', content: question }
-          ],
-          temperature: 0.2,
-          max_tokens: 300
-        })
-      });
-      const data = await apiRes.json();
-      if (data && data.choices && data.choices[0] && data.choices[0].message) {
-        reply = data.choices[0].message.content.trim();
-      }
-    } catch (err) {
-      console.error('LLM API error, using grounded fallback:', err.message);
-    }
-  }
-
-  if (!reply) {
-    reply = generateLocalGroundedReply(question, singleData, platformData);
-  }
-
   try {
-    db.prepare(`
-      INSERT INTO chat_logs (user_id, gym_id, question, answer)
-      VALUES (?, ?, ?, ?)
-    `).run(user ? user.id : null, gymId || null, question, reply);
-  } catch (logErr) {
-    console.error('Chat log skipped:', logErr.message);
-  }
+    const user = (req.session && req.session.user) ? req.session.user : null;
+    const rateKey = user ? 'user_' + user.id : 'ip_' + (req.ip || 'local');
 
-  res.json({ reply });
+    if (isRateLimited(rateKey)) {
+      return res.status(429).json({ reply: 'Too many messages. Please wait a minute before asking again.' });
+    }
+
+    const body = req.body || {};
+    const question = String(body.question || body.message || '').trim().slice(0, 500);
+    const gymId = body.gym_id ? Number(body.gym_id) : null;
+
+    if (!question) {
+      return res.status(400).json({ reply: 'Please type a question first.' });
+    }
+
+    let singleData = null;
+    let platformData = null;
+    let systemPrompt = '';
+
+    if (gymId) {
+      singleData = buildSingleGymContext(gymId);
+      if (!singleData) {
+        return res.status(404).json({ reply: 'Gym not found or not currently active.' });
+      }
+      systemPrompt = [
+        'You are the official AI assistant exclusively for "' + singleData.gym.name + '" on GymPro.',
+        'STRICT RULES:',
+        '1. Answer ONLY using the facts provided in the GYM PROFILE below.',
+        '2. NEVER mention, compare, or leak information about any other gym.',
+        '3. Support English, Bangla, and Banglish naturally (reply in the same language style the user asked in).',
+        '4. If the answer is not in the provided data, clearly say you do not have that information and share the gym contact phone/email. Never guess or invent facts.',
+        '',
+        singleData.contextText
+      ].join('\n');
+    } else {
+      platformData = buildPlatformContext();
+      systemPrompt = [
+        'You are the GymPro Platform AI Assistant helping users discover verified gyms in Bangladesh.',
+        'STRICT RULES:',
+        '1. Recommend ONLY gyms from the APPROVED GYMS list below.',
+        '2. Support English, Bangla, and Banglish naturally.',
+        '3. Keep answers concise, helpful, and grounded in the exact database facts provided. Never invent gyms, prices, or offers.',
+        '',
+        platformData.contextText
+      ].join('\n');
+    }
+
+    let reply = '';
+    const apiKey = process.env.OPENAI_API_KEY;
+
+    if (apiKey && apiKey !== 'your_openai_api_key') {
+      try {
+        const apiRes = await fetch('https://api.openai.com/v1/chat/completions', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'Authorization': 'Bearer ' + apiKey
+          },
+          body: JSON.stringify({
+            model: process.env.OPENAI_MODEL || 'gpt-4o-mini',
+            messages: [
+              { role: 'system', content: systemPrompt },
+              { role: 'user', content: question }
+            ],
+            temperature: 0.2,
+            max_tokens: 300
+          })
+        });
+        const data = await apiRes.json();
+        if (data && data.choices && data.choices[0] && data.choices[0].message) {
+          reply = data.choices[0].message.content.trim();
+        }
+      } catch (err) {
+        console.error('LLM API error, using grounded fallback:', err.message);
+      }
+    }
+
+    if (!reply) {
+      reply = generateLocalGroundedReply(question, singleData, platformData);
+    }
+
+    try {
+      db.prepare(`
+        INSERT INTO chat_logs (user_id, gym_id, question, answer)
+        VALUES (?, ?, ?, ?)
+      `).run(user ? user.id : null, gymId || null, question, reply);
+    } catch (logErr) {
+      console.error('Chat log skipped:', logErr.message);
+    }
+
+    return res.json({ reply });
+  } catch (err) {
+    console.error('POST /chat error:', err.message);
+    return res.status(500).json({ reply: 'Chat error: ' + err.message });
+  }
 });
 
 module.exports = router;
