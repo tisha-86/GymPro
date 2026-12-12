@@ -543,10 +543,10 @@ router.get('/account/receipt/:membershipId', requireRole('customer'), (req, res)
           </tbody>
         </table>
 
-        <div style="display:flex; justify-content:space-between; flex-wrap:wrap; gap:10px;">
+        <div class="receipt-actions" style="display:flex; justify-content:space-between; flex-wrap:wrap; gap:10px;">
           <a href="/account" class="btn btn-outline">← Back to My Account</a>
           <div style="display:flex; gap:8px; flex-wrap:wrap;">
-            <button type="button" onclick="window.print()" class="btn btn-outline">🖨️ Print Receipt</button>
+            <button type="button" onclick="window.print()" class="btn btn-outline">🖨️ Print / Save PDF</button>
             <button type="button" onclick="downloadReceipt()" class="btn btn-outline" style="border-color:var(--teal); color:var(--teal);">⬇️ Download Receipt</button>
             <a href="/gyms/${escapeHtml(record.gym_slug)}" class="btn btn-primary">Write a Gym Review →</a>
           </div>
@@ -554,10 +554,18 @@ router.get('/account/receipt/:membershipId', requireRole('customer'), (req, res)
       </div>
     </div>
 
+    <style>
+      @media print {
+        header, footer, .receipt-actions, .alert, #gympro-ai-widget { display: none !important; }
+        body { background: #fff !important; }
+        .gym-section { box-shadow: none !important; border: 1px solid #cbd5e1 !important; }
+      }
+    </style>
+
     <script>
       function downloadReceipt() {
         const card = document.getElementById('receiptCard').cloneNode(true);
-        const actions = card.querySelector('div:last-child');
+        const actions = card.querySelector('.receipt-actions');
         if (actions) actions.remove();
 
         const htmlDoc = \`<!DOCTYPE html>
