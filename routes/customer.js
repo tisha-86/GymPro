@@ -13,7 +13,6 @@ function syncExpiredMemberships(userId) {
     WHERE user_id = ? AND status = 'active' AND end_date < ?
   `).run(userId, today);
 }
-
 // Helper: Activate membership idempotently after verified payment
 function activateMembershipByTranId(tranId, method = 'SSLCommerz', gatewayRef = '') {
   const payment = db.prepare('SELECT * FROM payments WHERE tran_id = ?').get(tranId);
@@ -39,12 +38,26 @@ function activateMembershipByTranId(tranId, method = 'SSLCommerz', gatewayRef = 
   const startStr = startDate.toISOString().slice(0, 10);
   const endStr = endDate.toISOString().slice(0, 10);
 
+  // Detect exact columns on payments table so UPDATE never fails
+  const payCols = db.prepare('PRAGMA table_info(payments)').all().map(c => c.name);
+  const setParts = ["status = 'paid'"];
+  const params = [];
+
+  if (payCols.includes('method')) {
+    setParts.push('method = ?');
+    params.push(method);
+  }
+  if (payCols.includes('gateway_ref')) {
+    setParts.push('gateway_ref = ?');
+    params.push(gatewayRef || tranId);
+  }
+  if (payCols.includes('paid_at')) {
+    setParts.push("paid_at = datetime('now')");
+  }
+  params.push(payment.id);
+
   db.transaction(() => {
-    db.prepare(`
-      UPDATE payments
-      SET status = 'paid', method = ?, gateway_ref = ?, paid_at = datetime('now')
-      WHERE id = ?
-    `).run(method, gatewayRef || tranId, payment.id);
+    db.prepare(`UPDATE payments SET ${setParts.join(', ')} WHERE id = ?`).run(...params);
 
     db.prepare(`
       UPDATE memberships
@@ -94,15 +107,19 @@ router.post('/gyms/:slug/join', requireRole('customer'), async (req, res) => {
   const subtotal = pkg.price + addonsTotal;
   const finalTotal = Math.round(subtotal * (1 - discountPercent / 100));
 
-  const feeRow = db.prepare("SELECT value FROM settings WHERE key = 'platform_fee_percent'").get();
-  const feePercent = feeRow ? Number(feeRow.value) : 10;
+  let feePercent = 10;
+  try {
+    const feeRow = db.prepare("SELECT value FROM settings WHERE key = 'platform_fee_percent'").get();
+    if (feeRow) feePercent = Number(feeRow.value);
+  } catch (_) {}
   const platformFee = Math.round(finalTotal * (feePercent / 100));
 
   const tranId = 'GYMPRO-' + Date.now() + '-' + Math.floor(1000 + Math.random() * 9000);
 
-  // Detect exact columns on memberships and membership_addons so INSERT never fails
+  // Detect exact columns on memberships, membership_addons, and payments
   const memCols = db.prepare('PRAGMA table_info(memberships)').all().map(c => c.name);
   const maCols = db.prepare('PRAGMA table_info(membership_addons)').all().map(c => c.name);
+  const payCols = db.prepare('PRAGMA table_info(payments)').all().map(c => c.name);
 
   db.transaction(() => {
     let membershipId;
@@ -133,10 +150,17 @@ router.post('/gyms/:slug/join', requireRole('customer'), async (req, res) => {
       }
     }
 
-    db.prepare(`
-      INSERT INTO payments (membership_id, tran_id, amount, platform_fee, status)
-      VALUES (?, ?, ?, ?, 'pending')
-    `).run(membershipId, tranId, finalTotal, platformFee);
+    if (payCols.includes('platform_fee')) {
+      db.prepare(`
+        INSERT INTO payments (membership_id, tran_id, amount, platform_fee, status)
+        VALUES (?, ?, ?, ?, 'initiated')
+      `).run(membershipId, tranId, finalTotal, platformFee);
+    } else {
+      db.prepare(`
+        INSERT INTO payments (membership_id, tran_id, amount, status)
+        VALUES (?, ?, ?, 'initiated')
+      `).run(membershipId, tranId, finalTotal);
+    }
   })();
 
   const storeId = process.env.SSLCOMMERZ_STORE_ID;
@@ -273,7 +297,7 @@ router.post('/payment/success', async (req, res) => {
     }
   }
 
-  const membershipId = activateMembershipByTranId(tran_id, card_type || 'SSLCommerz', val_id || tranId);
+  const membershipId = activateMembershipByTranId(tran_id, card_type || 'SSLCommerz', val_id || tran_id);
   res.redirect(`/account/receipt/${membershipId}?msg=` + encodeURIComponent('Payment verified! Your gym membership is now Active.'));
 });
 
@@ -281,7 +305,7 @@ router.post('/payment/success', async (req, res) => {
 router.post('/payment/fail', (req, res) => {
   const { tran_id } = req.body;
   if (tran_id) {
-    db.prepare("UPDATE payments SET status = 'failed' WHERE tran_id = ? AND status = 'pending'").run(tran_id);
+    db.prepare("UPDATE payments SET status = 'failed' WHERE tran_id = ? AND status = 'initiated'").run(tran_id);
   }
   res.redirect('/account?err=' + encodeURIComponent('Payment failed. Please try again.'));
 });
@@ -289,7 +313,7 @@ router.post('/payment/fail', (req, res) => {
 router.post('/payment/cancel', (req, res) => {
   const { tran_id } = req.body;
   if (tran_id) {
-    db.prepare("UPDATE payments SET status = 'cancelled' WHERE tran_id = ? AND status = 'pending'").run(tran_id);
+    db.prepare("UPDATE payments SET status = 'cancelled' WHERE tran_id = ? AND status = 'initiated'").run(tran_id);
   }
   res.redirect('/account?err=' + encodeURIComponent('Payment was cancelled.'));
 });
