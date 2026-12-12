@@ -13,6 +13,7 @@ function syncExpiredMemberships(userId) {
     WHERE user_id = ? AND status = 'active' AND end_date < ?
   `).run(userId, today);
 }
+
 // Helper: Activate membership idempotently after verified payment
 function activateMembershipByTranId(tranId, method = 'SSLCommerz', gatewayRef = '') {
   const payment = db.prepare('SELECT * FROM payments WHERE tran_id = ?').get(tranId);
@@ -494,7 +495,7 @@ router.get('/account/receipt/:membershipId', requireRole('customer'), (req, res)
     <div style="max-width: 640px; margin: 0 auto;">
       ${msg ? `<div class="alert alert-success">${escapeHtml(msg)}</div>` : ''}
 
-      <div class="gym-section" style="border-top: 6px solid var(--primary);">
+      <div class="gym-section" id="receiptCard" style="border-top: 6px solid var(--primary);">
         <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:18px;">
           <div>
             <h2 style="border:none; padding:0; margin:0; color:var(--primary);">GymPro Digital Receipt</h2>
@@ -544,13 +545,51 @@ router.get('/account/receipt/:membershipId', requireRole('customer'), (req, res)
 
         <div style="display:flex; justify-content:space-between; flex-wrap:wrap; gap:10px;">
           <a href="/account" class="btn btn-outline">← Back to My Account</a>
-          <div style="display:flex; gap:8px;">
+          <div style="display:flex; gap:8px; flex-wrap:wrap;">
             <button type="button" onclick="window.print()" class="btn btn-outline">🖨️ Print Receipt</button>
+            <button type="button" onclick="downloadReceipt()" class="btn btn-outline" style="border-color:var(--teal); color:var(--teal);">⬇️ Download Receipt</button>
             <a href="/gyms/${escapeHtml(record.gym_slug)}" class="btn btn-primary">Write a Gym Review →</a>
           </div>
         </div>
       </div>
     </div>
+
+    <script>
+      function downloadReceipt() {
+        const card = document.getElementById('receiptCard').cloneNode(true);
+        const actions = card.querySelector('div:last-child');
+        if (actions) actions.remove();
+
+        const htmlDoc = \`<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>GymPro Receipt - ${escapeHtml(record.tran_id)}</title>
+  <style>
+    body { font-family: system-ui, -apple-system, sans-serif; background: #F8FAFC; color: #0F172A; padding: 32px 16px; }
+    .gym-section { max-width: 640px; margin: 0 auto; background: #FFFFFF; border: 1px solid #CBD5E1; border-top: 6px solid #0F1E36; border-radius: 14px; padding: 24px; box-shadow: 0 8px 24px rgba(15,30,54,0.08); }
+    .badge-combined { background: #E6F4F1; color: #0D9488; padding: 4px 12px; border-radius: 999px; font-weight: 700; }
+    table { width: 100%; border-collapse: collapse; margin-top: 12px; }
+    th, td { padding: 10px 8px; border-bottom: 1px solid #E2E8F0; text-align: left; }
+    code { background: #F1F5F9; padding: 2px 6px; border-radius: 4px; }
+  </style>
+</head>
+<body>
+  \${card.outerHTML}
+</body>
+</html>\`;
+
+        const blob = new Blob([htmlDoc], { type: 'text/html;charset=utf-8' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = 'GymPro-Receipt-${escapeHtml(record.tran_id)}.html';
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        URL.revokeObjectURL(url);
+      }
+    </script>
   `;
 
   res.send(renderLayout({ title: 'Payment Receipt', user: req.session.user, content }));
