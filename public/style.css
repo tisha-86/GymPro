@@ -254,3 +254,100 @@ main { flex: 1; padding: 28px 0 60px; }
 .review-box:last-child {
   border-bottom: none;
 }
+/* ===== MINI-PREMIUM THEME OVERRIDE (Navy + Deep Maroon + Sea Green) ===== */
+:root {
+  --primary: #0F1E36;
+  --primary-soft: #E2E8F0;
+  --accent: #800020;
+  --accent-soft: #FCE7F3;
+  --teal: #0D9488;
+  --bg: #F8FAFC;
+  --surface: #FFFFFF;
+  --text: #0F172A;
+  --muted: #475569;
+  --border: #CBD5E1;
+}
+
+body {
+  background-color: var(--bg);
+  color: var(--text);
+}
+
+.navbar {
+  background: rgba(255, 255, 255, 0.96);
+  backdrop-filter: blur(10px);
+  border-bottom: 1px solid #E2E8F0;
+  box-shadow: 0 4px 20px rgba(15, 30, 54, 0.05);
+}
+
+.nav-links a:hover,
+.nav-links a.active {
+  color: #0D9488;
+}
+
+.btn-primary {
+  background: #0F1E36;
+  border-color: #0F1E36;
+  color: #FFFFFF;
+}
+
+.btn-primary:hover {
+  background: #0D9488;
+  border-color: #0D9488;
+}
+
+.btn-accent {
+  background: #800020;
+  border-color: #800020;
+  color: #FFFFFF;
+}
+
+.btn-accent:hover {
+  background: #5C0017;
+  border-color: #5C0017;
+}
+
+.btn-outline {
+  border-color: #0F1E36;
+  color: #0F1E36;
+}
+
+.btn-outline:hover {
+  background: #0F1E36;
+  color: #FFFFFF;
+}
+
+.card,
+.stat-card,
+.type-card,
+.gym-section,
+.gym-header-box,
+.filter-panel {
+  border-radius: 16px;
+  border: 1px solid #E2E8F0;
+  box-shadow: 0 8px 24px rgba(15, 30, 54, 0.06);
+  transition: transform 0.2s ease, box-shadow 0.2s ease;
+}
+
+.card:hover,
+.type-card:hover {
+  transform: translateY(-4px);
+  box-shadow: 0 16px 32px rgba(15, 30, 54, 0.12);
+}
+
+.card-cover {
+  height: 195px;
+  background-size: cover;
+  background-position: center;
+  border-radius: 16px 16px 0 0;
+}
+
+.badge-orange {
+  background: #800020;
+  color: #FFFFFF;
+}
+
+.pkg-card.selected {
+  border-color: #0D9488;
+  box-shadow: 0 0 0 3px rgba(13, 148, 136, 0.18);
+}

@@ -41,7 +41,6 @@ router.get('/', (req, res) => {
     LIMIT 6
   `).all(today, today);
 
-  // Prottek gym-er facilities fetch kora
   const getFacs = db.prepare(`
     SELECT f.name FROM facilities f
     JOIN gym_facilities gf ON gf.facility_id = f.id
@@ -52,34 +51,54 @@ router.get('/', (req, res) => {
   const popularAreas = ['Dhanmondi', 'Uttara', 'Mirpur', 'Banani', 'Bashundhara'];
 
   const content = `
-    <!-- 1. HERO SECTION -->
-    <section class="hero">
-      <h1>Find, Customize & Join Your Ideal Gym</h1>
-      <p>Compare prices per month, explore facilities, use Smart Match, and pay securely online with bKash, Nagad, or card.</p>
+    <!-- 1. PREMIUM HERO SECTION WITH LOCAL PHOTO -->
+    <section class="hero" style="
+      background: linear-gradient(135deg, rgba(15, 30, 54, 0.86) 0%, rgba(15, 30, 54, 0.72) 55%, rgba(128, 0, 32, 0.65) 100%), url('/images/hero-gym.jpg') center/cover no-repeat;
+      color: #FFFFFF;
+      border-radius: 20px;
+      padding: 64px 28px;
+      box-shadow: 0 20px 45px rgba(15, 30, 54, 0.22);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+    ">
+      <div style="display:inline-block; background:rgba(13, 148, 136, 0.22); border:1px solid #0D9488; color:#5EEAD4; padding:5px 14px; border-radius:999px; font-size:0.82rem; font-weight:700; margin-bottom:14px; letter-spacing:0.4px;">
+        VERIFIED GYM MARKETPLACE & SMART MATCH
+      </div>
+      <h1 style="color:#FFFFFF; font-size:2.4rem; margin-bottom:12px; text-shadow:0 2px 10px rgba(0,0,0,0.35);">
+        Find, Customize & Join Your Ideal Gym
+      </h1>
+      <p style="color:#E2E8F0; max-width:650px; margin:0 auto 26px; font-size:1.05rem;">
+        Compare prices per month, explore facilities, use Smart Match, and pay securely online with bKash, Nagad, or card.
+      </p>
 
-      <form action="/gyms" method="GET" class="hero-search">
-        <input type="text" name="q" placeholder="Search by gym name or area...">
-        <select name="type" aria-label="Gym type">
+      <form action="/gyms" method="GET" class="hero-search" style="background:#FFFFFF; padding:8px; border-radius:14px; box-shadow:0 12px 30px rgba(0,0,0,0.28);">
+        <input type="text" name="q" placeholder="Search by gym name or area..." style="color:#0F1E36;">
+        <select name="type" aria-label="Gym type" style="color:#0F1E36;">
           <option value="">All Gym Types</option>
           <option value="male">Male Only</option>
           <option value="female">Female Only</option>
           <option value="combined">Combined</option>
         </select>
-        <button type="submit" class="btn btn-primary">Find Gyms</button>
+        <button type="submit" class="btn btn-primary" style="background:#0D9488; border-color:#0D9488; color:#FFFFFF; font-weight:700; padding:12px 24px;">
+          Find Gyms
+        </button>
       </form>
 
-      <div class="area-chips">
+      <div class="area-chips" style="margin-top:20px; color:#CBD5E1;">
         <span>Popular areas:</span>
-        ${popularAreas.map(area => `<a href="/gyms?area=${encodeURIComponent(area)}" class="chip">${area}</a>`).join('')}
+        ${popularAreas.map(area => `
+          <a href="/gyms?area=${encodeURIComponent(area)}" class="chip" style="background:rgba(255,255,255,0.14); color:#FFFFFF; border:1px solid rgba(255,255,255,0.25);">
+            ${area}
+          </a>
+        `).join('')}
       </div>
     </section>
 
     <!-- 2. STATS STRIP -->
     <section class="stats-grid">
-      <div class="stat-card"><strong>${totalGyms}</strong><span>Verified Gyms</span></div>
-      <div class="stat-card"><strong>${activeMembers}</strong><span>Active Members</span></div>
-      <div class="stat-card"><strong>${liveOffersCount}</strong><span>Live Offers</span></div>
-      <div class="stat-card"><strong>${totalReviews}</strong><span>Member Reviews</span></div>
+      <div class="stat-card"><strong style="color:#0F1E36;">${totalGyms}</strong><span>Verified Gyms</span></div>
+      <div class="stat-card"><strong style="color:#0D9488;">${activeMembers}</strong><span>Active Members</span></div>
+      <div class="stat-card"><strong style="color:#800020;">${liveOffersCount}</strong><span>Live Offers</span></div>
+      <div class="stat-card"><strong style="color:#0F1E36;">${totalReviews}</strong><span>Member Reviews</span></div>
     </section>
 
     <!-- 3. BEST OFFERS -->
@@ -101,32 +120,58 @@ router.get('/', (req, res) => {
             </p>
             <div class="card-footer">
               ${gymTypeBadge(offer.gym_type)}
-              <a href="/gyms/${escapeHtml(offer.gym_slug)}" class="btn btn-primary" style="padding:6px 14px; font-size:0.85rem;">Claim Offer</a>
+              <a href="/gyms/${escapeHtml(offer.gym_slug)}" class="btn btn-primary" style="padding:6px 14px; font-size:0.85rem; background:#800020; border-color:#800020;">Claim Offer</a>
             </div>
           </div>
         </div>
       `).join('') : '<p style="color:var(--muted);">No live offers right now.</p>'}
     </section>
 
-    <!-- 4. BROWSE BY GYM TYPE -->
+    <!-- 4. BROWSE BY GYM TYPE (WITH PHOTO COVERS) -->
     <div class="section-head">
       <h2>Browse by Gym Type</h2>
     </div>
     <section class="grid-3">
-      <a href="/gyms?type=male" class="type-card">
-        <div>${gymTypeBadge('male')}</div>
-        <h3>Male Only Gyms</h3>
-        <p style="color:var(--muted); font-size:0.9rem;">Dedicated strength, bodybuilding & cardio centers exclusively for men.</p>
+      <a href="/gyms?type=male" class="type-card" style="
+        background: linear-gradient(to top, rgba(15, 30, 54, 0.92) 20%, rgba(15, 30, 54, 0.35) 100%), url('/images/gym-male-1.jpg') center/cover no-repeat;
+        color: #FFFFFF;
+        min-height: 210px;
+        display: flex;
+        flex-direction: column;
+        justify-content: flex-end;
+        border: none;
+      ">
+        <div style="margin-bottom:8px;">${gymTypeBadge('male')}</div>
+        <h3 style="color:#FFFFFF; margin-bottom:4px;">Male Only Gyms</h3>
+        <p style="color:#E2E8F0; font-size:0.88rem; margin:0;">Dedicated strength, bodybuilding & cardio centers exclusively for men.</p>
       </a>
-      <a href="/gyms?type=female" class="type-card">
-        <div>${gymTypeBadge('female')}</div>
-        <h3>Female Only Gyms</h3>
-        <p style="color:var(--muted); font-size:0.9rem;">Private studios with female trainers, yoga, aerobics & fitness programs.</p>
+
+      <a href="/gyms?type=female" class="type-card" style="
+        background: linear-gradient(to top, rgba(128, 0, 32, 0.90) 20%, rgba(15, 30, 54, 0.30) 100%), url('/images/gym-female-2.jpg') center/cover no-repeat;
+        color: #FFFFFF;
+        min-height: 210px;
+        display: flex;
+        flex-direction: column;
+        justify-content: flex-end;
+        border: none;
+      ">
+        <div style="margin-bottom:8px;">${gymTypeBadge('female')}</div>
+        <h3 style="color:#FFFFFF; margin-bottom:4px;">Female Only Gyms</h3>
+        <p style="color:#E2E8F0; font-size:0.88rem; margin:0;">Private studios with female trainers, yoga, aerobics & fitness programs.</p>
       </a>
-      <a href="/gyms?type=combined" class="type-card">
-        <div>${gymTypeBadge('combined')}</div>
-        <h3>Combined Gyms</h3>
-        <p style="color:var(--muted); font-size:0.9rem;">Gyms offering separate male, female, and unisex membership packages.</p>
+
+      <a href="/gyms?type=combined" class="type-card" style="
+        background: linear-gradient(to top, rgba(15, 30, 54, 0.92) 20%, rgba(13, 148, 136, 0.32) 100%), url('/images/gym-combined-1.jpg') center/cover no-repeat;
+        color: #FFFFFF;
+        min-height: 210px;
+        display: flex;
+        flex-direction: column;
+        justify-content: flex-end;
+        border: none;
+      ">
+        <div style="margin-bottom:8px;">${gymTypeBadge('combined')}</div>
+        <h3 style="color:#FFFFFF; margin-bottom:4px;">Combined Gyms</h3>
+        <p style="color:#E2E8F0; font-size:0.88rem; margin:0;">Gyms offering separate male, female, and unisex membership packages.</p>
       </a>
     </section>
 
@@ -138,7 +183,13 @@ router.get('/', (req, res) => {
     <section class="grid-3">
       ${popularGyms.map(gym => {
         const facs = getFacs.all(gym.id);
-        const coverStyle = gym.cover_url ? `background-image: linear-gradient(rgba(0,0,0,0.35), rgba(0,0,0,0.55)), url('${escapeHtml(gym.cover_url)}');` : '';
+        const fallbackImg = gym.gym_type === 'female'
+          ? '/images/gym-female-1.jpg'
+          : gym.gym_type === 'male'
+            ? '/images/gym-male-1.jpg'
+            : '/images/gym-combined-1.jpg';
+        const coverImg = gym.cover_url || gym.image_url || fallbackImg;
+        const coverStyle = `background-image: linear-gradient(rgba(15,30,54,0.32), rgba(15,30,54,0.62)), url('${escapeHtml(coverImg)}');`;
         return `
           <div class="card">
             <div class="card-cover" style="${coverStyle}">
@@ -175,26 +226,26 @@ router.get('/', (req, res) => {
     </div>
     <section class="grid-3">
       <div class="type-card">
-        <strong style="color:var(--primary); font-size:1.1rem;">1. Find & Compare</strong>
+        <strong style="color:#0F1E36; font-size:1.1rem;">1. Find & Compare</strong>
         <p style="color:var(--muted); font-size:0.9rem;">Filter gyms by area, budget, type, and facilities, or let Smart Match score the top 3 gyms for you.</p>
       </div>
       <div class="type-card">
-        <strong style="color:var(--primary); font-size:1.1rem;">2. Customize Inside the Gym</strong>
+        <strong style="color:#0D9488; font-size:1.1rem;">2. Customize Inside the Gym</strong>
         <p style="color:var(--muted); font-size:0.9rem;">Choose a package that matches your audience and add optional personal training or locker add-ons.</p>
       </div>
       <div class="type-card">
-        <strong style="color:var(--primary); font-size:1.1rem;">3. Pay Online & Start</strong>
+        <strong style="color:#800020; font-size:1.1rem;">3. Pay Online & Start</strong>
         <p style="color:var(--muted); font-size:0.9rem;">Pay securely via bKash, Nagad, or card and get instant digital membership activation and receipt.</p>
       </div>
     </section>
 
     <!-- 7. OWNER CALL TO ACTION -->
-    <section class="cta-banner">
+    <section class="cta-banner" style="background: linear-gradient(135deg, #0F1E36 0%, #1E293B 100%); color:#FFFFFF; border:1px solid #0D9488;">
       <div>
-        <h2 style="margin-bottom:6px;">Own a gym? Register your gym on GymPro</h2>
-        <p style="color:var(--muted);">Create your dedicated gym page, publish packages & offers, and reach thousands of members.</p>
+        <h2 style="margin-bottom:6px; color:#FFFFFF;">Own a gym? Register your gym on GymPro</h2>
+        <p style="color:#CBD5E1;">Create your dedicated gym page, publish packages & offers, and reach thousands of members.</p>
       </div>
-      <a href="/register?role=owner" class="btn btn-accent">Register Your Gym →</a>
+      <a href="/register?role=owner" class="btn btn-accent" style="background:#0D9488; border-color:#0D9488; color:#FFFFFF; font-weight:700;">Register Your Gym →</a>
     </section>
   `;
 

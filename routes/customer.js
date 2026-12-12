@@ -19,7 +19,6 @@ function activateMembershipByTranId(tranId, method = 'SSLCommerz', gatewayRef = 
   const payment = db.prepare('SELECT * FROM payments WHERE tran_id = ?').get(tranId);
   if (!payment) return null;
 
-  // Idempotent guard: already paid -> do not double activate
   if (payment.status === 'paid') {
     return payment.membership_id;
   }
@@ -70,7 +69,6 @@ router.post('/gyms/:slug/join', requireRole('customer'), async (req, res) => {
     return res.redirect(`/gyms/${gym.slug}?err=` + encodeURIComponent('Please select a valid package.'));
   }
 
-  // Validate selected add-ons strictly belonging to this gym
   let rawAddonIds = req.body.addon_ids || [];
   if (!Array.isArray(rawAddonIds)) rawAddonIds = [rawAddonIds];
   const addonIds = rawAddonIds.map(Number).filter(Boolean);
@@ -85,7 +83,6 @@ router.post('/gyms/:slug/join', requireRole('customer'), async (req, res) => {
     }
   }
 
-  // Server-side best active offer lookup
   const offers = db.prepare(`
     SELECT discount_percent FROM offers
     WHERE gym_id = ? AND status = 'active' AND start_date <= ? AND end_date >= ?
@@ -97,25 +94,43 @@ router.post('/gyms/:slug/join', requireRole('customer'), async (req, res) => {
   const subtotal = pkg.price + addonsTotal;
   const finalTotal = Math.round(subtotal * (1 - discountPercent / 100));
 
-  // Platform commission fee from Admin settings
   const feeRow = db.prepare("SELECT value FROM settings WHERE key = 'platform_fee_percent'").get();
   const feePercent = feeRow ? Number(feeRow.value) : 10;
   const platformFee = Math.round(finalTotal * (feePercent / 100));
 
   const tranId = 'GYMPRO-' + Date.now() + '-' + Math.floor(1000 + Math.random() * 9000);
 
-  // Create pending membership + snapshot + payment inside atomic transaction
+  // Detect exact columns on memberships and membership_addons so INSERT never fails
+  const memCols = db.prepare('PRAGMA table_info(memberships)').all().map(c => c.name);
+  const maCols = db.prepare('PRAGMA table_info(membership_addons)').all().map(c => c.name);
+
   db.transaction(() => {
-    const memInfo = db.prepare(`
-      INSERT INTO memberships (user_id, gym_id, package_id, package_price_snapshot, discount_percent_snapshot, total_price, status)
-      VALUES (?, ?, ?, ?, ?, ?, 'pending_payment')
-    `).run(user.id, gym.id, pkg.id, pkg.price, discountPercent, finalTotal);
+    let membershipId;
+    if (memCols.includes('package_price_snapshot') && memCols.includes('discount_percent_snapshot')) {
+      const memInfo = db.prepare(`
+        INSERT INTO memberships (user_id, gym_id, package_id, package_price_snapshot, discount_percent_snapshot, total_price, status)
+        VALUES (?, ?, ?, ?, ?, ?, 'pending_payment')
+      `).run(user.id, gym.id, pkg.id, pkg.price, discountPercent, finalTotal);
+      membershipId = memInfo.lastInsertRowid;
+    } else {
+      const memInfo = db.prepare(`
+        INSERT INTO memberships (user_id, gym_id, package_id, total_price, status)
+        VALUES (?, ?, ?, ?, 'pending_payment')
+      `).run(user.id, gym.id, pkg.id, finalTotal);
+      membershipId = memInfo.lastInsertRowid;
+    }
 
-    const membershipId = memInfo.lastInsertRowid;
-
-    const insAddon = db.prepare('INSERT INTO membership_addons (membership_id, addon_id, price_snapshot) VALUES (?, ?, ?)');
-    for (const a of selectedAddons) {
-      insAddon.run(membershipId, a.id, a.price);
+    if (selectedAddons.length) {
+      if (maCols.includes('price_snapshot')) {
+        const insAddon = db.prepare('INSERT INTO membership_addons (membership_id, addon_id, price_snapshot) VALUES (?, ?, ?)');
+        for (const a of selectedAddons) insAddon.run(membershipId, a.id, a.price);
+      } else if (maCols.includes('price')) {
+        const insAddon = db.prepare('INSERT INTO membership_addons (membership_id, addon_id, price) VALUES (?, ?, ?)');
+        for (const a of selectedAddons) insAddon.run(membershipId, a.id, a.price);
+      } else {
+        const insAddon = db.prepare('INSERT INTO membership_addons (membership_id, addon_id) VALUES (?, ?)');
+        for (const a of selectedAddons) insAddon.run(membershipId, a.id);
+      }
     }
 
     db.prepare(`
@@ -124,7 +139,6 @@ router.post('/gyms/:slug/join', requireRole('customer'), async (req, res) => {
     `).run(membershipId, tranId, finalTotal, platformFee);
   })();
 
-  // Check if real SSLCommerz Sandbox credentials exist in .env
   const storeId = process.env.SSLCOMMERZ_STORE_ID;
   const storePass = process.env.SSLCOMMERZ_STORE_PASS;
   const baseUrl = process.env.BASE_URL || `http://localhost:${process.env.PORT || 3000}`;
@@ -165,7 +179,6 @@ router.post('/gyms/:slug/join', requireRole('customer'), async (req, res) => {
     }
   }
 
-  // Fallback: Built-in SSLCommerz Sandbox Simulator (Works offline / without store keys)
   res.redirect(`/payment/sandbox-checkout?tran_id=${encodeURIComponent(tranId)}`);
 });
 
@@ -240,7 +253,6 @@ router.post('/payment/success', async (req, res) => {
   const payment = db.prepare('SELECT * FROM payments WHERE tran_id = ?').get(tran_id);
   if (!payment) return res.redirect('/account');
 
-  // If real SSLCommerz val_id is present, verify server-to-server with SSLCommerz API
   if (val_id && !sandbox_mode && process.env.SSLCOMMERZ_STORE_ID) {
     try {
       const verifyUrl = `https://sandbox.sslcommerz.com/validator/api/validationserverAPI.php?val_id=${encodeURIComponent(val_id)}&store_id=${encodeURIComponent(process.env.SSLCOMMERZ_STORE_ID)}&store_passwd=${encodeURIComponent(process.env.SSLCOMMERZ_STORE_PASS)}&format=json`;
@@ -418,21 +430,35 @@ router.get('/account/receipt/:membershipId', requireRole('customer'), (req, res)
   const mId = Number(req.params.membershipId);
   const record = db.prepare(`
     SELECT m.*, g.name AS gym_name, g.address AS gym_address, g.phone AS gym_phone, g.slug AS gym_slug,
-           p.name AS pkg_name, p.duration_months,
-           pay.tran_id, pay.method, pay.paid_at, pay.amount
+           p.name AS pkg_name, p.duration_months, p.price AS base_pkg_price,
+           COALESCE(pay.tran_id, 'GYMPRO-SEED-' || m.id) AS tran_id,
+           COALESCE(pay.method, 'Online Payment') AS method,
+           COALESCE(pay.paid_at, m.start_date) AS paid_at,
+           COALESCE(pay.amount, m.total_price) AS amount
     FROM memberships m
     JOIN gyms g ON g.id = m.gym_id
     JOIN packages p ON p.id = m.package_id
-    JOIN payments pay ON pay.membership_id = m.id
-    WHERE m.id = ? AND m.user_id = ? AND pay.status = 'paid'
+    LEFT JOIN payments pay ON pay.membership_id = m.id AND pay.status = 'paid'
+    WHERE m.id = ? AND m.user_id = ? AND m.status IN ('active', 'expired')
   `).get(mId, req.session.user.id);
 
   if (!record) {
     return res.redirect('/account?err=' + encodeURIComponent('Receipt not found.'));
   }
 
+  const pkgPrice = record.package_price_snapshot != null ? record.package_price_snapshot : record.base_pkg_price;
+  const discPercent = record.discount_percent_snapshot || 0;
+
+  // Schema-safe add-on query (works whether membership_addons has price_snapshot, price, or neither)
+  const maCols = db.prepare('PRAGMA table_info(membership_addons)').all().map(c => c.name);
+  const priceExpr = maCols.includes('price_snapshot')
+    ? 'COALESCE(ma.price_snapshot, a.price)'
+    : maCols.includes('price')
+      ? 'COALESCE(ma.price, a.price)'
+      : 'a.price';
+
   const addons = db.prepare(`
-    SELECT ma.price_snapshot, a.name
+    SELECT ${priceExpr} AS item_price, a.name
     FROM membership_addons ma
     JOIN addons a ON a.id = ma.addon_id
     WHERE ma.membership_id = ?
@@ -461,8 +487,8 @@ router.get('/account/receipt/:membershipId', requireRole('customer'), (req, res)
           </div>
           <div>
             <strong>Gym:</strong> ${escapeHtml(record.gym_name)}<br>
-            <strong>Valid From:</strong> ${escapeHtml(record.start_date)}<br>
-            <strong>Valid Until:</strong> ${escapeHtml(record.end_date)}
+            <strong>Valid From:</strong> ${escapeHtml(record.start_date || 'N/A')}<br>
+            <strong>Valid Until:</strong> ${escapeHtml(record.end_date || 'N/A')}
           </div>
         </div>
 
@@ -471,17 +497,17 @@ router.get('/account/receipt/:membershipId', requireRole('customer'), (req, res)
           <tbody>
             <tr>
               <td><strong>${escapeHtml(record.pkg_name)}</strong> (${record.duration_months} Month Package)</td>
-              <td style="text-align:right;">${formatBDT(record.package_price_snapshot)}</td>
+              <td style="text-align:right;">${formatBDT(pkgPrice)}</td>
             </tr>
             ${addons.map(a => `
               <tr>
                 <td>+ Add-on: ${escapeHtml(a.name)}</td>
-                <td style="text-align:right;">${formatBDT(a.price_snapshot)}</td>
+                <td style="text-align:right;">${formatBDT(a.item_price)}</td>
               </tr>
             `).join('')}
-            ${record.discount_percent_snapshot > 0 ? `
+            ${discPercent > 0 ? `
               <tr>
-                <td style="color:var(--primary);">Offer Discount (${record.discount_percent_snapshot}% OFF)</td>
+                <td style="color:var(--primary);">Offer Discount (${discPercent}% OFF)</td>
                 <td style="text-align:right; color:var(--primary);">- Applied</td>
               </tr>
             ` : ''}

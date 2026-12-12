@@ -154,7 +154,8 @@ router.get('/gyms', (req, res) => {
       <div class="grid-3">
         ${gyms.map(gym => {
           const facs = getGymFacs.all(gym.id);
-          const coverStyle = gym.cover_url ? `background-image: linear-gradient(rgba(0,0,0,0.35), rgba(0,0,0,0.55)), url('${escapeHtml(gym.cover_url)}');` : '';
+          const coverImg = gym.cover_url || gym.image_url || '/images/default-gym.jpg';
+          const coverStyle = `background-image: linear-gradient(rgba(15,30,54,0.35), rgba(15,30,54,0.6)), url('${escapeHtml(coverImg)}');`;
           const isSaved = savedSet.has(gym.id);
           return `
             <div class="card">
@@ -328,7 +329,7 @@ router.get('/compare', (req, res) => {
           <tr><th>Cheapest / Day</th>${gyms.map(g => { const b = lowestPrice !== null && g.min_monthly === lowestPrice; return `<td class="${b ? 'best-cell' : ''}">${g.min_daily ? formatBDT(g.min_daily) + '/day' : 'N/A'}</td>`; }).join('')}</tr>
           <tr><th>Member Rating</th>${gyms.map(g => { const b = highestRating > 0 && (g.avg_rating || 0) === highestRating; return `<td class="${b ? 'best-cell' : ''}">⭐ ${g.avg_rating || 'New'} ${b ? '✓ Top' : ''}</td>`; }).join('')}</tr>
           <tr><th>Best Live Offer</th>${gyms.map(g => { const b = highestOffer > 0 && (g.best_discount || 0) === highestOffer; return `<td class="${b ? 'best-cell' : ''}">${g.best_discount ? g.best_discount + '% OFF' : 'None'} ${b ? '✓ Best' : ''}</td>`; }).join('')}</tr>
-          <tr><th>Opening Hours</th>${gyms.map(g => `<td>${escapeHtml(g.opening_hours || 'Contact gym')}</td>`).join('')}</tr>
+          <tr><th>Opening Hours</th>${gyms.map(g => `<td>${escapeHtml(g.opening_hours || g.hours || 'Contact gym')}</td>`).join('')}</tr>
           <tr><th>Facilities</th>${gyms.map(g => { const b = maxFacCount > 0 && g.facilities.length === maxFacCount; return `<td class="${b ? 'best-cell' : ''}">${g.facilities.length ? g.facilities.map(f => escapeHtml(f)).join(', ') : 'None'}</td>`; }).join('')}</tr>
           <tr><th>Action</th>${gyms.map(g => `<td><a href="/gyms/${escapeHtml(g.slug)}" class="btn btn-primary" style="width:100%;">View & Join</a></td>`).join('')}</tr>
         </tbody>
@@ -399,6 +400,7 @@ router.get('/gyms/:slug', (req, res) => {
 
   const msg = req.query.msg || '';
   const err = req.query.err || '';
+  const hoursDisplay = gym.opening_hours || gym.hours || 'Contact for hours';
 
   const content = `
     ${msg ? `<div class="alert alert-success">${escapeHtml(msg)}</div>` : ''}
@@ -413,15 +415,16 @@ router.get('/gyms/:slug', (req, res) => {
             <span style="font-weight:700;">⭐ ${avgRating || 'New'} (${reviews.length} reviews)</span>
           </div>
           <h1 style="font-size:2rem; margin-bottom:6px;">${escapeHtml(gym.name)}</h1>
-          <p style="color:var(--muted);">📍 ${escapeHtml(gym.address)} (${escapeHtml(gym.area)}) · 🕒 ${escapeHtml(gym.opening_hours || 'Contact for hours')}</p>
+          <p style="color:var(--muted);">📍 ${escapeHtml(gym.address)} (${escapeHtml(gym.area)}) · 🕒 ${escapeHtml(hoursDisplay)}</p>
         </div>
 
-        <div style="display:flex; gap:10px;">
+        <div style="display:flex; gap:10px; flex-wrap:wrap;">
           ${req.session.user && req.session.user.role === 'customer' ? `
             <form action="/save/${gym.id}" method="POST">
               <button type="submit" class="btn btn-outline">${isSaved ? '❤️ Saved' : '🤍 Save Gym'}</button>
             </form>
           ` : ''}
+          <button type="button" class="btn btn-outline" onclick="toggleGymProAI(${gym.id}, '${escapeHtml(gym.name).replace(/'/g, "\\'")}')">✨ Ask Gym AI</button>
           <a href="#packages-section" class="btn btn-primary">Customize & Join ↓</a>
         </div>
       </div>
@@ -609,7 +612,7 @@ router.get('/gyms/:slug', (req, res) => {
         <p style="margin-bottom:8px;"><strong>📍 Address:</strong> ${escapeHtml(gym.address)}</p>
         <p style="margin-bottom:8px;"><strong>📞 Phone:</strong> ${escapeHtml(gym.phone || 'Not provided')}</p>
         <p style="margin-bottom:8px;"><strong>✉️ Email:</strong> ${escapeHtml(gym.email || 'Not provided')}</p>
-        <p><strong>🕒 Hours:</strong> ${escapeHtml(gym.opening_hours || 'Not provided')}</p>
+        <p><strong>🕒 Hours:</strong> ${escapeHtml(hoursDisplay)}</p>
       </section>
 
       <section class="gym-section" id="gym-ai-section">
@@ -625,7 +628,7 @@ router.get('/gyms/:slug', (req, res) => {
           </div>
         ` : ''}
 
-        <!-- Gym-specific AI Chat Box (Connected to /chat in Step 12) -->
+        <!-- Gym-specific AI Chat Box -->
         <div id="gymChatHistory" style="max-height:180px; overflow-y:auto; margin-bottom:10px; font-size:0.9rem;"></div>
         <form id="gymChatForm" style="display:flex; gap:8px;">
           <input type="text" id="gymChatInput" class="form-control" placeholder="Ask anything about ${escapeHtml(gym.name)} (packages, trainers, timing)..." required>
@@ -679,7 +682,7 @@ router.get('/gyms/:slug', (req, res) => {
 
         document.getElementById('liveTotalText').textContent = '৳' + finalTotal.toLocaleString('en-BD');
         document.getElementById('liveDiscountNote').textContent = disc > 0
-          ? \`Includes \${disc}% offer discount (Saved ৳\${(subtotal - finalTotal).toLocaleString('en-BD')})\`
+          ? 'Includes ' + disc + '% offer discount (Saved ৳' + (subtotal - finalTotal).toLocaleString('en-BD') + ')'
           : 'No active offer discount applied';
       }
       recalcTotal();
@@ -694,8 +697,17 @@ router.get('/gyms/:slug', (req, res) => {
           const q = input.value.trim();
           if (!q) return;
 
-          box.innerHTML += '<div style="margin-bottom:6px;"><strong>You:</strong> ' + q + '</div>';
+          const userMsg = document.createElement('div');
+          userMsg.style.marginBottom = '6px';
+          userMsg.innerHTML = '<strong>You:</strong> ' + q.replace(/</g, '&lt;');
+          box.appendChild(userMsg);
           input.value = '';
+
+          const replyMsg = document.createElement('div');
+          replyMsg.style.cssText = 'background:var(--primary-soft); padding:8px 12px; border-radius:8px; margin-bottom:8px;';
+          replyMsg.innerHTML = '<strong>Gym AI:</strong> Thinking...';
+          box.appendChild(replyMsg);
+          box.scrollTop = box.scrollHeight;
 
           try {
             const res = await fetch('/chat', {
@@ -704,10 +716,11 @@ router.get('/gyms/:slug', (req, res) => {
               body: JSON.stringify({ question: q, gym_id: ${gym.id} })
             });
             const data = await res.json();
-            box.innerHTML += '<div style="background:var(--primary-soft); padding:8px 12px; border-radius:8px; margin-bottom:8px;"><strong>Gym AI:</strong> ' + (data.answer || 'No reply') + '</div>';
+            replyMsg.innerHTML = '<strong>Gym AI:</strong> ' + (data.reply || 'No reply').replace(/</g, '&lt;');
             box.scrollTop = box.scrollHeight;
           } catch (err) {
-            box.innerHTML += '<div style="color:#991B1B;">Chatbot will be activated in Step 12.</div>';
+            replyMsg.style.color = '#991B1B';
+            replyMsg.textContent = 'Connection error. Please try again.';
           }
         });
       }
