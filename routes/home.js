@@ -41,6 +41,17 @@ router.get('/', (req, res) => {
     LIMIT 6
   `).all(today, today);
 
+  // 4. Verified Member Reviews (Replaces static How It Works)
+  const recentReviews = db.prepare(`
+    SELECT r.*, u.name AS user_name, g.name AS gym_name, g.slug AS gym_slug, g.area AS gym_area
+    FROM reviews r
+    JOIN users u ON u.id = r.user_id
+    JOIN gyms g ON g.id = r.gym_id
+    WHERE r.status = 'visible' AND g.status = 'approved'
+    ORDER BY r.rating DESC, r.id DESC
+    LIMIT 3
+  `).all();
+
   const getFacs = db.prepare(`
     SELECT f.name FROM facilities f
     JOIN gym_facilities gf ON gf.facility_id = f.id
@@ -220,26 +231,60 @@ router.get('/', (req, res) => {
       }).join('')}
     </section>
 
-    <!-- 6. HOW IT WORKS -->
-    <div class="section-head">
-      <h2>How GymPro Works</h2>
-    </div>
-    <section class="grid-3">
-      <div class="type-card">
-        <strong style="color:#0F1E36; font-size:1.1rem;">1. Find & Compare</strong>
-        <p style="color:var(--muted); font-size:0.9rem;">Filter gyms by area, budget, type, and facilities, or let Smart Match score the top 3 gyms for you.</p>
+    <!-- 6. SMART MATCH INTERACTIVE BANNER -->
+    <section style="
+      margin: 34px 0 10px;
+      background: linear-gradient(120deg, #0F1E36 0%, #0D9488 100%);
+      border-radius: 18px;
+      padding: 28px 30px;
+      color: #FFFFFF;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 18px;
+      box-shadow: 0 14px 32px rgba(15, 30, 54, 0.16);
+    ">
+      <div style="max-width: 620px;">
+        <span style="display:inline-block; background:rgba(255,255,255,0.16); padding:4px 12px; border-radius:999px; font-size:0.78rem; font-weight:700; margin-bottom:8px;">
+          🎯 SMART GYM MATCHER
+        </span>
+        <h2 style="color:#FFFFFF; margin:0 0 6px; font-size:1.45rem;">Not sure which gym fits your budget & goals?</h2>
+        <p style="color:#E2E8F0; margin:0; font-size:0.94rem;">
+          Answer 4 quick preferences (area, monthly budget, gym type, and must-have facilities) to get your top 3 ranked gym matches instantly.
+        </p>
       </div>
-      <div class="type-card">
-        <strong style="color:#0D9488; font-size:1.1rem;">2. Customize Inside the Gym</strong>
-        <p style="color:var(--muted); font-size:0.9rem;">Choose a package that matches your audience and add optional personal training or locker add-ons.</p>
-      </div>
-      <div class="type-card">
-        <strong style="color:#800020; font-size:1.1rem;">3. Pay Online & Start</strong>
-        <p style="color:var(--muted); font-size:0.9rem;">Pay securely via bKash, Nagad, or card and get instant digital membership activation and receipt.</p>
-      </div>
+      <a href="/match" class="btn" style="background:#FFFFFF; color:#0F1E36; font-weight:800; padding:12px 22px; border-radius:10px;">
+        Launch Smart Match →
+      </a>
     </section>
 
-    <!-- 7. OWNER CALL TO ACTION -->
+    <!-- 7. VERIFIED MEMBER REVIEWS -->
+    ${recentReviews.length ? `
+      <div class="section-head">
+        <h2>⭐ Verified Member Experiences</h2>
+        <a href="/gyms" class="btn btn-outline">Read more reviews</a>
+      </div>
+      <section class="grid-3">
+        ${recentReviews.map(r => `
+          <div class="type-card" style="display:flex; flex-direction:column; justify-content:space-between; border-top:4px solid #0D9488;">
+            <div>
+              <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
+                <span style="color:#D97706; font-weight:800; letter-spacing:1px;">${'★'.repeat(r.rating)}${'☆'.repeat(5 - r.rating)}</span>
+                <span class="badge badge-combined" style="font-size:0.75rem;">Verified Member</span>
+              </div>
+              <p style="color:var(--text); font-size:0.92rem; line-height:1.5; margin-bottom:14px;">“${escapeHtml(r.comment)}”</p>
+            </div>
+            <div style="border-top:1px solid var(--border); padding-top:10px; display:flex; justify-content:space-between; align-items:center; font-size:0.84rem;">
+              <strong>${escapeHtml(r.user_name)}</strong>
+              <a href="/gyms/${escapeHtml(r.gym_slug)}" style="color:#800020; font-weight:700;">${escapeHtml(r.gym_name)} →</a>
+            </div>
+          </div>
+        `).join('')}
+      </section>
+    ` : ''}
+
+    <!-- 8. OWNER CALL TO ACTION -->
     <section class="cta-banner" style="background: linear-gradient(135deg, #0F1E36 0%, #1E293B 100%); color:#FFFFFF; border:1px solid #0D9488;">
       <div>
         <h2 style="margin-bottom:6px; color:#FFFFFF;">Own a gym? Register your gym on GymPro</h2>
