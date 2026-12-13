@@ -17,7 +17,7 @@ router.get('/', (req, res) => {
   `).get(today, today).c;
   const totalReviews = db.prepare("SELECT COUNT(*) AS c FROM reviews WHERE status = 'visible'").get().c;
 
-  // 2. Best Offers (Sorted by highest discount, active & not expired)
+  // 2. Best Offers
   const bestOffers = db.prepare(`
     SELECT o.*, g.name AS gym_name, g.slug AS gym_slug, g.area AS gym_area, g.gym_type
     FROM offers o
@@ -27,7 +27,7 @@ router.get('/', (req, res) => {
     LIMIT 3
   `).all(today, today);
 
-  // 3. Popular Approved Gyms (with min monthly price, rating, and best offer)
+  // 3. Popular Approved Gyms
   const popularGyms = db.prepare(`
     SELECT g.*,
       (SELECT MIN(price / duration_months) FROM packages p WHERE p.gym_id = g.id AND p.is_active = 1) AS min_monthly,
@@ -41,7 +41,7 @@ router.get('/', (req, res) => {
     LIMIT 6
   `).all(today, today);
 
-  // 4. Verified Member Reviews (Replaces static How It Works)
+  // 4. Verified Member Reviews
   const recentReviews = db.prepare(`
     SELECT r.*, u.name AS user_name, g.name AS gym_name, g.slug AS gym_slug, g.area AS gym_area
     FROM reviews r
@@ -62,34 +62,64 @@ router.get('/', (req, res) => {
   const popularAreas = ['Dhanmondi', 'Uttara', 'Mirpur', 'Banani', 'Bashundhara'];
 
   const content = `
-    <!-- 1. PREMIUM HERO SECTION WITH LOCAL PHOTO -->
+    <!-- 1. PREMIUM HERO SECTION -->
     <section class="hero" style="
-      background: linear-gradient(135deg, rgba(15, 30, 54, 0.86) 0%, rgba(15, 30, 54, 0.72) 55%, rgba(128, 0, 32, 0.65) 100%), url('/images/hero-gym.jpg') center/cover no-repeat;
+      background: linear-gradient(135deg, rgba(15, 30, 54, 0.88) 0%, rgba(15, 30, 54, 0.74) 55%, rgba(128, 0, 32, 0.64) 100%), url('/images/hero-gym.jpg') center/cover no-repeat;
       color: #FFFFFF;
       border-radius: 20px;
-      padding: 64px 28px;
+      padding: 60px 28px;
       box-shadow: 0 20px 45px rgba(15, 30, 54, 0.22);
       border: 1px solid rgba(255, 255, 255, 0.12);
     ">
-      <div style="display:inline-block; background:rgba(13, 148, 136, 0.22); border:1px solid #0D9488; color:#5EEAD4; padding:5px 14px; border-radius:999px; font-size:0.82rem; font-weight:700; margin-bottom:14px; letter-spacing:0.4px;">
+      <div style="display:inline-block; background:rgba(13, 148, 136, 0.22); border:1px solid #0D9488; color:#5EEAD4; padding:5px 14px; border-radius:999px; font-size:0.8rem; font-weight:700; margin-bottom:14px; letter-spacing:0.5px;">
         VERIFIED GYM MARKETPLACE & SMART MATCH
       </div>
-      <h1 style="color:#FFFFFF; font-size:2.4rem; margin-bottom:12px; text-shadow:0 2px 10px rgba(0,0,0,0.35);">
+      <h1 style="color:#FFFFFF; font-size:2.35rem; margin-bottom:12px; text-shadow:0 2px 10px rgba(0,0,0,0.35);">
         Find, Customize & Join Your Ideal Gym
       </h1>
-      <p style="color:#E2E8F0; max-width:650px; margin:0 auto 26px; font-size:1.05rem;">
+      <p style="color:#E2E8F0; max-width:630px; margin:0 auto 24px; font-size:1.02rem;">
         Compare prices per month, explore facilities, use Smart Match, and pay securely online with bKash, Nagad, or card.
       </p>
 
-      <form action="/gyms" method="GET" class="hero-search" style="background:#FFFFFF; padding:8px; border-radius:14px; box-shadow:0 12px 30px rgba(0,0,0,0.28);">
-        <input type="text" name="q" placeholder="Search by gym name or area..." style="color:#0F1E36;">
-        <select name="type" aria-label="Gym type" style="color:#0F1E36;">
-          <option value="">All Gym Types</option>
+      <form action="/gyms" method="GET" style="
+        max-width: 650px;
+        margin: 0 auto;
+        background: rgba(255, 255, 255, 0.97);
+        backdrop-filter: blur(8px);
+        padding: 5px;
+        border-radius: 12px;
+        display: flex;
+        align-items: center;
+        gap: 4px;
+        box-shadow: 0 10px 28px rgba(0, 0, 0, 0.25);
+        border: 1px solid rgba(255, 255, 255, 0.45);
+      ">
+        <input type="text" name="q" placeholder="Search gym name or area..." style="
+          flex: 1;
+          border: none;
+          outline: none;
+          background: transparent;
+          padding: 9px 14px;
+          font-size: 0.92rem;
+          color: #0F1E36;
+        ">
+        <span style="width:1px; height:22px; background:#E2E8F0;"></span>
+        <select name="type" aria-label="Gym type" style="
+          border: none;
+          outline: none;
+          background: transparent;
+          padding: 9px 10px;
+          font-size: 0.9rem;
+          font-weight: 600;
+          color: #334155;
+          cursor: pointer;
+        ">
+          <option value="">All Types</option>
           <option value="male">Male Only</option>
           <option value="female">Female Only</option>
           <option value="combined">Combined</option>
         </select>
-        <button type="submit" class="btn btn-primary" style="background:#0D9488; border-color:#0D9488; color:#FFFFFF; font-weight:700; padding:12px 24px;">
+        <button type="submit" class="btn btn-primary" style="padding: 10px 22px; white-space: nowrap;">
           Find Gyms
         </button>
       </form>
@@ -131,14 +161,14 @@ router.get('/', (req, res) => {
             </p>
             <div class="card-footer">
               ${gymTypeBadge(offer.gym_type)}
-              <a href="/gyms/${escapeHtml(offer.gym_slug)}" class="btn btn-primary" style="padding:6px 14px; font-size:0.85rem; background:#800020; border-color:#800020;">Claim Offer</a>
+              <a href="/gyms/${escapeHtml(offer.gym_slug)}" class="btn btn-primary" style="padding:6px 14px; font-size:0.85rem;">Claim Offer</a>
             </div>
           </div>
         </div>
       `).join('') : '<p style="color:var(--muted);">No live offers right now.</p>'}
     </section>
 
-    <!-- 4. BROWSE BY GYM TYPE (WITH PHOTO COVERS) -->
+    <!-- 4. BROWSE BY GYM TYPE -->
     <div class="section-head">
       <h2>Browse by Gym Type</h2>
     </div>
@@ -223,7 +253,7 @@ router.get('/', (req, res) => {
                   <span style="font-size:0.8rem; color:var(--muted);">From</span>
                   <strong style="color:var(--primary); font-size:1.05rem;">${gym.min_monthly ? formatBDT(gym.min_monthly) + '/mo' : 'Contact'}</strong>
                 </div>
-                <a href="/gyms/${escapeHtml(gym.slug)}" class="btn btn-outline" style="padding:6px 12px; font-size:0.85rem;">View Gym</a>
+                <a href="/gyms/${escapeHtml(gym.slug)}" class="btn btn-outline" style="padding:6px 14px; font-size:0.85rem;">View Gym</a>
               </div>
             </div>
           </div>
@@ -234,7 +264,7 @@ router.get('/', (req, res) => {
     <!-- 6. SMART MATCH INTERACTIVE BANNER -->
     <section style="
       margin: 34px 0 10px;
-      background: linear-gradient(120deg, #0F1E36 0%, #0D9488 100%);
+      background: linear-gradient(125deg, #0F1E36 0%, #1E3A5F 60%, #0D9488 100%);
       border-radius: 18px;
       padding: 28px 30px;
       color: #FFFFFF;
@@ -254,7 +284,7 @@ router.get('/', (req, res) => {
           Answer 4 quick preferences (area, monthly budget, gym type, and must-have facilities) to get your top 3 ranked gym matches instantly.
         </p>
       </div>
-      <a href="/match" class="btn" style="background:#FFFFFF; color:#0F1E36; font-weight:800; padding:12px 22px; border-radius:10px;">
+      <a href="/match" class="btn btn-outline">
         Launch Smart Match →
       </a>
     </section>
@@ -267,7 +297,7 @@ router.get('/', (req, res) => {
       </div>
       <section class="grid-3">
         ${recentReviews.map(r => `
-          <div class="type-card" style="display:flex; flex-direction:column; justify-content:space-between; border-top:4px solid #0D9488;">
+          <div class="type-card" style="display:flex; flex-direction:column; justify-content:space-between; border-top:4px solid #0F1E36;">
             <div>
               <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
                 <span style="color:#D97706; font-weight:800; letter-spacing:1px;">${'★'.repeat(r.rating)}${'☆'.repeat(5 - r.rating)}</span>
@@ -277,7 +307,7 @@ router.get('/', (req, res) => {
             </div>
             <div style="border-top:1px solid var(--border); padding-top:10px; display:flex; justify-content:space-between; align-items:center; font-size:0.84rem;">
               <strong>${escapeHtml(r.user_name)}</strong>
-              <a href="/gyms/${escapeHtml(r.gym_slug)}" style="color:#800020; font-weight:700;">${escapeHtml(r.gym_name)} →</a>
+              <a href="/gyms/${escapeHtml(r.gym_slug)}" style="color:var(--primary); font-weight:700;">${escapeHtml(r.gym_name)} →</a>
             </div>
           </div>
         `).join('')}
@@ -285,12 +315,12 @@ router.get('/', (req, res) => {
     ` : ''}
 
     <!-- 8. OWNER CALL TO ACTION -->
-    <section class="cta-banner" style="background: linear-gradient(135deg, #0F1E36 0%, #1E293B 100%); color:#FFFFFF; border:1px solid #0D9488;">
+    <section class="cta-banner" style="background: linear-gradient(135deg, #0F1E36 0%, #1E293B 100%); color:#FFFFFF; border:1px solid #334155;">
       <div>
         <h2 style="margin-bottom:6px; color:#FFFFFF;">Own a gym? Register your gym on GymPro</h2>
         <p style="color:#CBD5E1;">Create your dedicated gym page, publish packages & offers, and reach thousands of members.</p>
       </div>
-      <a href="/register?role=owner" class="btn btn-accent" style="background:#0D9488; border-color:#0D9488; color:#FFFFFF; font-weight:700;">Register Your Gym →</a>
+      <a href="/register?role=owner" class="btn btn-outline">Register Your Gym →</a>
     </section>
   `;
 
